@@ -69,7 +69,7 @@ Segredos **nunca** vão para o Git: ficam em `.env` (ignorado pelo `.gitignore` 
 | Mercado Pago | `MP_SANDBOX`, `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET` (assinatura do webhook) |
 | Melhor Envio | `MELHORENVIO_TOKEN`, `MELHORENVIO_SANDBOX`, `MELHORENVIO_EMAIL` |
 | Alertas | `ALERTAS_CHAVE` (opcional, para rodar a análise por URL) |
-| Segurança | `WEBHOOK_EXIGIR_ASSINATURA` (padrão: exige quando `SITE_URL` é https), `SCHEMA_AUTO` (`0` desliga a criação/ajuste automático de tabelas), `SESSION_COOKIE_SECURE` (Docker de produção) |
+| Segurança | `MFA_CHAVE` (cifra os segredos do 2FA; sem ela o 2FA fica desligado), `MFA_OBRIGATORIO` (padrão `admin,superadmin`), `WEBHOOK_EXIGIR_ASSINATURA` (padrão: exige quando `SITE_URL` é https), `SCHEMA_AUTO` (`0` desliga a criação/ajuste automático de tabelas), `SESSION_COOKIE_SECURE` (Docker de produção) |
 
 Sem as chaves de um gateway, o pedido é registrado mas **o pagamento real não é processado**. Use sempre chaves de **sandbox** nos testes.
 
@@ -111,7 +111,7 @@ Sem as chaves de um gateway, o pedido é registrado mas **o pagamento real não 
 
 **Alertas:** estoque crítico e outros avisos, **configuráveis por administrador**, com selo na barra lateral e **pop-up na tela** (o motivo, se for um alerta, ou "Você tem N alertas"), que cada admin pode desligar em Configurações de Alertas. Não depende de cron.
 
-**Superadmin:** usuários e permissões granulares, configurações da plataforma, bloqueio de IPs/países e proteção contra força bruta no login. *(2FA para o painel está planejado, ainda não implementado.)*
+**Superadmin:** usuários e permissões granulares, configurações da plataforma, bloqueio de IPs/países proteção contra força bruta no login e **verificação em duas etapas (2FA)**.
 
 ---
 
@@ -149,6 +149,8 @@ Em **Admin → Exportar Relatórios** (`admin_exportar.php`): prévia na tela (a
 │   ├── relatorios_catalogo.php              # catálogo de relatórios
 │   ├── pagseguro.php, mercadopago.php, webhook_*.php
 │   ├── Permissoes.php, CriptografiaAES.php
+│   ├── mfa_helpers.php, login_2fa.php       # 2FA (TOTP), segunda etapa do login
+│   ├── seguranca_conta.php, resetar_2fa.php # ativação do 2FA e reset por terminal
 │   ├── csrf_helpers.php                     # token CSRF (formulários, links e fetch)
 │   ├── upload_helpers.php                   # upload seguro de imagens
 │   ├── ratelimit_helpers.php                # limite de tentativas (login, cadastro, avaliação)
@@ -190,6 +192,7 @@ gunzip -c banco.sql.gz | docker compose exec -T db sh -c 'mariadb -u"$MARIADB_US
 ## Segurança
 
 **Autenticação e sessão**
+- **2FA (TOTP) no painel:** código de 6 dígitos de Google Authenticator, Authy, Microsoft Authenticator etc., em PHP puro (sem biblioteca de 2FA e sem e-mail). Obrigatório para admin e superadmin (`MFA_OBRIGATORIO`); opcional para gerente e operador. Ativação em **Segurança da conta** (`seguranca_conta.php`), com QR code desenhado no próprio navegador. O segredo fica cifrado (AES-256-GCM) no banco; cada código só vale uma vez; tolerância de ±30 s; 8 códigos de recuperação de uso único; tentativas limitadas. Quem perdeu o celular: o superadmin zera o 2FA em Administradores, ou o servidor roda `php resetar_2fa.php email` (para o próprio superadmin). Sessões anteriores ao 2FA são encerradas.
 - Senhas com bcrypt; senhas antigas em texto puro são convertidas no primeiro login. Cadastro exige senha forte e não revela se o e-mail já existe.
 - **Limite de tentativas:** 5 falhas por e-mail em 15 min bloqueiam o login (e 20 por IP); cadastros e avaliações também têm limite por IP. E-mails ficam gravados só como hash em `login_tentativas`.
 - Sessão renovada (`session_regenerate_id`) no login e no cadastro; cookie `HttpOnly`, `SameSite=Lax` e `Secure` em https; expiração por inatividade de 2 h.
@@ -205,7 +208,7 @@ gunzip -c banco.sql.gz | docker compose exec -T db sh -c 'mariadb -u"$MARIADB_US
 - Segredos fora do repositório; Apache bloqueia `.env`, `.sql`, `.log`, `.ajenc` e similares.
 - Permissões por nível (cliente, admin, superadmin) e dados de custo restritos ao superadmin; relatórios sensíveis podem ser exportados criptografados.
 
-**Antes de ir para produção:** preencher `MP_WEBHOOK_SECRET`, usar chaves reais só no servidor, ativar HTTPS, considerar `SCHEMA_AUTO=0`, testar o bloqueio após 5 senhas erradas e conferir os cabeçalhos com `curl -I`.
+**Antes de ir para produção:** gerar e guardar `MFA_CHAVE` (e ativar o 2FA de cada admin), preencher `MP_WEBHOOK_SECRET`, usar chaves reais só no servidor, ativar HTTPS, considerar `SCHEMA_AUTO=0`, testar o bloqueio após 5 senhas erradas e conferir os cabeçalhos com `curl -I`.
 
 ---
 
@@ -213,6 +216,6 @@ gunzip -c banco.sql.gz | docker compose exec -T db sh -c 'mariadb -u"$MARIADB_US
 
 Em desenvolvimento ativo, em ambiente de testes.
 
-**Próximos passos de segurança:** autenticação em dois fatores (TOTP) para o painel e Content-Security-Policy (primeiro em modo de observação).
+**Próximos passos de segurança:** Content-Security-Policy (primeiro em modo de observação).
 
 **Ainda não implementado:** compra de etiquetas e rastreio pelo Melhor Envio; envio de e-mail automático pelo servidor (SMTP); credenciais reais de produção dos gateways.

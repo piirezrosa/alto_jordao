@@ -51,6 +51,19 @@ try {
     die("Loja temporariamente indisponível. Tente novamente em instantes.");
 }
 
+// Verificação em duas etapas: quem usa o painel só segue com a sessão marcada como verificada.
+//  mfa = 'ok'         → liberado
+//  mfa = 'configurar' → 2FA obrigatório e ainda não ativado: só a tela de ativação (AJ_MFA_LIVRE) abre
+//  sem marca          → sessão anterior ao 2FA: encerra e pede o login de novo
+if (isset($_SESSION['usuario_id']) && in_array((string)($_SESSION['usuario_nivel'] ?? ''), ['operador', 'gerente', 'admin', 'superadmin'], true)
+    && ($_SESSION['mfa'] ?? '') !== 'ok' && !defined('AJ_MFA_LIVRE')) {
+    $aj_mfa = $_SESSION['mfa'] ?? '';
+    if ($aj_mfa !== 'configurar') { $_SESSION = []; session_destroy(); }
+    if (defined('AJ_SEM_ATIVIDADE')) { http_response_code(403); exit; }   // chamadas de fundo (pop-up de alertas etc.)
+    header('Location: ' . ($aj_mfa === 'configurar' ? 'seguranca_conta.php' : 'login.php'));
+    exit;
+}
+
 /**
  * Renderiza a imagem do produto de forma inteligente
  */

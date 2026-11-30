@@ -8,6 +8,8 @@ require_once 'Permissoes.php';
 
 Permissoes::init($pdo);
 Permissoes::exigir('ver_admins');
+require_once 'mfa_helpers.php';
+mfa_schema($pdo);
 
 // ── CRIAR ADMIN ───────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'criar') {
@@ -54,6 +56,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'criar')
             header("Location: admin_admins.php?msg=criado"); exit;
         }
     }
+}
+
+// ── ZERAR 2FA (perda do celular) — só superadmin, nunca na própria conta ──
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'zerar_2fa') {
+    if (Permissoes::nivel() !== 'superadmin') { http_response_code(403); exit('Apenas superadmin.'); }
+    $alvo = (int)($_POST['id'] ?? 0);
+    if ($alvo === (int)$_SESSION['usuario_id']) { header("Location: admin_admins.php?msg=2fa_proprio"); exit; }
+    $chk = $pdo->prepare("SELECT email FROM usuarios WHERE id = ? AND nivel != 'cliente'");
+    $chk->execute([$alvo]);
+    if ($email_alvo = $chk->fetchColumn()) {
+        mfa_desativar($pdo, $alvo);
+        mfa_log($pdo, (int)$_SESSION['usuario_id'], 'mfa_zerado', $alvo, "2FA zerado pelo superadmin para $email_alvo");
+    }
+    header("Location: admin_admins.php?msg=2fa_zerado"); exit;
 }
 
 // ── EDITAR NÍVEL ──────────────────────────────────────────
@@ -116,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'salvar_
 
 // ── DADOS ─────────────────────────────────────────────────
 $admins = $pdo->query("
-    SELECT u.id, u.nome, u.email, u.nivel, u.status, u.data_cadastro, u.ultimo_acesso,
+    SELECT u.id, u.nome, u.email, u.nivel, u.status, u.data_cadastro, u.ultimo_acesso, u.totp_ativo,
            (SELECT COUNT(*) FROM usuario_permissoes up WHERE up.usuario_id = u.id) as n_custom
     FROM usuarios u
     WHERE u.nivel IN ('superadmin','admin','gerente','operador')
@@ -240,7 +256,7 @@ $pagina_atual = 'admin_admins';
     </div>
 
     <?php
-    $msgs = ['criado'=>'✓ Administrador criado!','editado'=>'✓ Nível atualizado!','status'=>'✓ Status alterado!','perms'=>'✓ Permissões salvas!'];
+    $msgs = ['criado'=>'✓ Administrador criado!','editado'=>'✓ Nível atualizado!','status'=>'✓ Status alterado!','perms'=>'✓ Permissões salvas!','2fa_zerado'=>'✓ 2FA zerado. A pessoa ativa de novo no próximo login.','2fa_proprio'=>'Para a sua própria conta use o terminal: php resetar_2fa.php seu@email'];
     if(isset($_GET['msg'])): ?>
     <div class="msg-ok"><?= $msgs[$_GET['msg']] ?? '' ?></div>
     <?php endif; ?>
@@ -285,6 +301,13 @@ $pagina_atual = 'admin_admins';
                         <div class="admin-meta">
                             Último acesso: <?= $a['ultimo_acesso'] ? date('d/m/Y H:i', strtotime($a['ultimo_acesso'])) : 'Nunca' ?>
                             <?= $a['n_custom'] > 0 ? " · <strong>{$a['n_custom']} permissão(ões) customizada(s)</strong>" : '' ?>
+                            · 2FA: <strong><?= (int)$a['totp_ativo'] === 1 ? 'ativo' : 'desligado' ?></strong>
+                            <?php if ((int)$a['totp_ativo'] === 1 && Permissoes::nivel() === 'superadmin' && !$eh_eu): ?>
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Zerar o 2FA de <?= htmlspecialchars(addslashes($a['nome']), ENT_QUOTES) ?>? A pessoa precisará ativar de novo.')"><?= csrf_campo() ?>
+                                <input type="hidden" name="acao" value="zerar_2fa"><input type="hidden" name="id" value="<?= (int)$a['id'] ?>">
+                                <button type="submit" style="background:none;border:0;color:#c62828;cursor:pointer;font-size:11px;text-decoration:underline;padding:0 0 0 6px;">zerar</button>
+                            </form>
+                            <?php endif; ?>
                         </div>
                     </div>
 

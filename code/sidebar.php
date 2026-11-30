@@ -110,6 +110,7 @@ $pag_ativa = $pagina_atual ?? '';
             </div>
         </div>
         <a href="index.php" class="sb-item">🏪 Ver Loja</a>
+        <a href="seguranca_conta.php" class="sb-item">🔐 Segurança da conta</a>
         <a href="logout.php" class="sb-item" style="color: var(--danger, #ff4d4d);">🚪 Sair</a>
     </div>
 </aside>

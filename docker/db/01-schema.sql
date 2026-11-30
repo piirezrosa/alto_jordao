@@ -531,7 +531,10 @@ CREATE TABLE `usuarios` (
   `avatar` varchar(255) DEFAULT NULL,
   `permissoes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`permissoes`)),
   `data_cadastro` datetime DEFAULT current_timestamp(),
-  `ultimo_acesso` datetime DEFAULT NULL
+  `ultimo_acesso` datetime DEFAULT NULL,
+  `totp_segredo` varchar(255) DEFAULT NULL,
+  `totp_ativo` tinyint(1) NOT NULL DEFAULT 0,
+  `totp_ultimo_passo` bigint(20) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -1067,4 +1070,16 @@ CREATE TABLE IF NOT EXISTS `login_tentativas` (
   PRIMARY KEY (`id`),
   KEY `idx_chave` (`tipo`,`chave`,`criado_em`),
   KEY `idx_ip` (`tipo`,`ip`,`criado_em`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 2FA (TOTP): códigos de recuperação de uso único (guardados só como HMAC)
+CREATE TABLE IF NOT EXISTS `usuario_mfa_recuperacao` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `usuario_id` int NOT NULL,
+  `codigo_hash` char(64) NOT NULL,
+  `usado_em` datetime DEFAULT NULL,
+  `criado_em` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_usuario` (`usuario_id`),
+  UNIQUE KEY `uq_codigo` (`usuario_id`,`codigo_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

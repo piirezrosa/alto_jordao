@@ -17,7 +17,9 @@ $voltar = ((($_GET['msg'] ?? '') === 'faca_login_para_finalizar') || (($_POST['v
 
 require_once 'csrf_helpers.php';
 require_once 'ratelimit_helpers.php';
+require_once 'mfa_helpers.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    mfa_schema($pdo);
     csrf_exigir();
     $email = trim((string)($_POST['email'] ?? ''));
     $senha = (string)($_POST['senha'] ?? '');
@@ -56,20 +58,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($ok) {
         rl_sucesso($pdo, 'login', $email);
-        session_regenerate_id(true);
+        $nivel = (string)$usuario['nivel'];
+        $voltar_ok = (($_POST['voltar'] ?? '') === 'checkout.php') ? 'checkout.php' : '';
+        $mfa_on = mfa_disponivel() && mfa_nivel_painel($nivel);
 
-        // SALVA OS DADOS NA SESSÃO
-        $_SESSION['usuario_id'] = $usuario['id'];
-        $_SESSION['usuario_nome'] = $usuario['nome'];
-        
-        $_SESSION['usuario_nivel'] = $usuario['nivel']; 
+        if ($mfa_on && (int)($usuario['totp_ativo'] ?? 0) === 1) {
+            // Senha certa, mas falta o código do aplicativo: ainda NÃO é um login
+            session_regenerate_id(true);
+            $_SESSION['mfa_pendente'] = ['id' => (int)$usuario['id'], 'ts' => time(), 'voltar' => $voltar_ok];
+            header("Location: login_2fa.php");
+            exit();
+        }
 
-        // REDIRECIONAMENTO INTELIGENTE
-        if ($_SESSION['usuario_nivel'] === 'superadmin' || $_SESSION['usuario_nivel'] === 'admin') {
+        // 2FA obrigatório e ainda não ativado: entra, mas só consegue abrir a tela de ativação
+        $pendente_cfg = $mfa_on && mfa_obrigatorio($nivel);
+        aj_sessao_iniciar($usuario, $pendente_cfg ? 'configurar' : 'ok');
+
+        if ($pendente_cfg) {
+            header("Location: seguranca_conta.php");
+        } elseif ($nivel === 'superadmin' || $nivel === 'admin') {
             header("Location: admin_dashboard.php");
         } else {
             // Quem veio do checkout volta para ele (só destino permitido)
-            header("Location: " . (($_POST['voltar'] ?? '') === 'checkout.php' ? 'checkout.php' : 'index.php'));
+            header("Location: " . ($voltar_ok !== '' ? $voltar_ok : 'index.php'));
         }
         exit();
     } elseif ($erro === '') {

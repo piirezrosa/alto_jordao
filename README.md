@@ -11,7 +11,7 @@ Loja virtual de vestuário feita do zero em **PHP puro** (sem frameworks): da vi
 - **Frete com cotação real e plano B.** Melhor Envio com cache de sessão e tabela própria de fallback; o painel mostra o motivo exato quando a cotação falha.
 - **Financeiro de verdade.** DRE com margem de contribuição, lucro líquido e ponto de equilíbrio; custo, taxa e frete são gravados como *snapshot* no momento da compra.
 - **Relatórios exportáveis.** 11 relatórios em CSV (Excel) e em arquivo criptografado AES com verificação de integridade, com log de auditoria e dados de custo restritos ao superadmin.
-- **Segurança.** Senhas com bcrypt, CSRF nos formulários, proteção contra robôs e limite por IP no contato, segredos fora do Git (`.env`), histórico do repositório limpo.
+- **Segurança em camadas.** Senhas com bcrypt, CSRF em todas as ações de escrita, limite de tentativas de login (por e-mail e por IP), upload de imagens validado pelo conteúdo, webhooks com assinatura, cookies de sessão endurecidos e cabeçalhos HTTP de proteção; segredos fora do Git (`.env`). Detalhes na seção [Segurança](#segurança).
 - **Implantação reproduzível.** Docker Compose para teste local e para produção, com HTTPS automático (Caddy), volumes persistentes e script de backup.
 
 ---
@@ -53,7 +53,7 @@ docker compose exec web php criar_superadmin.php "Seu Nome" voce@email.com
 4. Crie o administrador: `php code/criar_superadmin.php "Seu Nome" voce@email.com`.
 5. Acesse `http://localhost/alto_jordao/code/index.php`.
 
-O sistema também **cria e ajusta algumas tabelas e colunas sozinho** (schema autocorretivo), o que facilita atualizar uma base existente.
+O sistema também **cria e ajusta algumas tabelas e colunas sozinho** (schema autocorretivo), o que facilita atualizar uma base existente. Em produção, com o banco criado a partir do `01-schema.sql` atual, defina `SCHEMA_AUTO=0` para desligar esse comportamento.
 
 ---
 
@@ -66,9 +66,10 @@ Segredos **nunca** vão para o Git: ficam em `.env` (ignorado pelo `.gitignore` 
 | Banco | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` (no Docker: `DB_ROOT_PASS`, `DB_NAME`, `DB_USER`, `DB_PASS`) |
 | Site | `SITE_URL` (usada em redirects e webhooks), `WEB_PORT` e `DOMINIO` (Docker) |
 | PagBank / PagSeguro | `PS_SANDBOX`, `PS_TOKEN`, `PS_PUBLIC_KEY` |
-| Mercado Pago | `MP_SANDBOX`, `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY` |
+| Mercado Pago | `MP_SANDBOX`, `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET` (assinatura do webhook) |
 | Melhor Envio | `MELHORENVIO_TOKEN`, `MELHORENVIO_SANDBOX`, `MELHORENVIO_EMAIL` |
 | Alertas | `ALERTAS_CHAVE` (opcional, para rodar a análise por URL) |
+| Segurança | `WEBHOOK_EXIGIR_ASSINATURA` (padrão: exige quando `SITE_URL` é https), `SCHEMA_AUTO` (`0` desliga a criação/ajuste automático de tabelas), `SESSION_COOKIE_SECURE` (Docker de produção) |
 
 Sem as chaves de um gateway, o pedido é registrado mas **o pagamento real não é processado**. Use sempre chaves de **sandbox** nos testes.
 
@@ -86,6 +87,7 @@ Sem as chaves de um gateway, o pedido é registrado mas **o pagamento real não 
 - Cartão é tokenizado no navegador; o servidor tenta o Mercado Pago e, se falhar, aciona o PagSeguro.
 - **PIX** tem 5% de desconto (sobre os produtos, não sobre o frete), calculado no servidor.
 - **Webhooks** (`webhook_mp.php`, `webhook_ps.php`) reconsultam o gateway antes de mudar o status do pedido, com transições idempotentes. Cadastre nos painéis dos gateways a URL pública do seu domínio.
+- **Assinatura dos webhooks:** Mercado Pago (`x-signature`, HMAC com `MP_WEBHOOK_SECRET`) e PagBank (`x-authenticity-token`). Quando o `SITE_URL` é https, notificações sem assinatura válida são recusadas.
 - Cancelamento manual de pedido devolve estoque e cupom.
 
 ---
@@ -101,15 +103,15 @@ Sem as chaves de um gateway, o pedido é registrado mas **o pagamento real não 
 
 ## Funcionalidades
 
-**Cliente:** cadastro e login, categorias, coleções e marcas, busca, carrinho, favoritos, checkout (PIX, cartão, boleto) com frete por CEP (ViaCEP), acompanhamento de pedidos, avaliações, solicitação de devolução e **Central de ajuda com formulário de contato**.
+**Cliente:** cadastro (senha forte exigida) e login com botão de mostrar/ocultar senha (ícone de olho), categorias, coleções e marcas, busca, carrinho, favoritos, checkout (PIX, cartão, boleto) com frete por CEP (ViaCEP), acompanhamento de pedidos, avaliações, solicitação de devolução e **Central de ajuda com formulário de contato**.
 
-**Administrador:** produtos (com peso e dimensões), categorias, marcas, coleções, estoque, pedidos, devoluções, cupons, logística, avaliações, **mensagens dos clientes**, logs e auditoria.
+**Administrador:** produtos (com peso e dimensões; produto com vendas é **arquivado** em vez de apagado, preservando o histórico de pedidos, e o sem vendas é excluído de vez), categorias, marcas, coleções, estoque, pedidos, devoluções, cupons, logística, avaliações, **mensagens dos clientes**, logs e auditoria.
 
 **Financeiro:** DRE completo — receita − devoluções − CMV − taxa do gateway − impostos − frete − embalagem = margem de contribuição − despesas fixas rateadas = lucro líquido, com ponto de equilíbrio. Despesas fixas em `admin_despesas.php`. Parâmetros fiscais e financeiros são **exclusivos do superadmin**.
 
 **Alertas:** estoque crítico e outros avisos, **configuráveis por administrador**, com selo na barra lateral e **pop-up na tela** (o motivo, se for um alerta, ou "Você tem N alertas"), que cada admin pode desligar em Configurações de Alertas. Não depende de cron.
 
-**Superadmin:** usuários e permissões granulares, configurações da plataforma, bloqueio de IPs/países, proteção contra força bruta e 2FA.
+**Superadmin:** usuários e permissões granulares, configurações da plataforma, bloqueio de IPs/países e proteção contra força bruta no login. *(2FA para o painel está planejado, ainda não implementado.)*
 
 ---
 
@@ -147,9 +149,13 @@ Em **Admin → Exportar Relatórios** (`admin_exportar.php`): prévia na tela (a
 │   ├── relatorios_catalogo.php              # catálogo de relatórios
 │   ├── pagseguro.php, mercadopago.php, webhook_*.php
 │   ├── Permissoes.php, CriptografiaAES.php
+│   ├── csrf_helpers.php                     # token CSRF (formulários, links e fetch)
+│   ├── upload_helpers.php                   # upload seguro de imagens
+│   ├── ratelimit_helpers.php                # limite de tentativas (login, cadastro, avaliação)
+│   ├── entrada_helpers.php                  # saneamento de filtros vindos da URL
 │   └── criar_superadmin.php                 # cria o 1º admin (só linha de comando)
 ├── docker/
-│   ├── db/01-schema.sql                     # esquema do banco (só estrutura)
+│   ├── db/01-schema.sql                     # esquema do banco (só estrutura, inclui login_tentativas)
 │   ├── caddy/Caddyfile                      # HTTPS automático
 │   ├── php/                                 # php.ini e Apache para o contêiner
 │   └── backup.sh                            # backup do banco e dos uploads
@@ -183,16 +189,30 @@ gunzip -c banco.sql.gz | docker compose exec -T db sh -c 'mariadb -u"$MARIADB_US
 
 ## Segurança
 
-- Senhas com bcrypt; senhas antigas em texto puro são convertidas no primeiro login.
-- Tokens CSRF em formulários de escrita; campo-isca e limite por IP no formulário de contato.
+**Autenticação e sessão**
+- Senhas com bcrypt; senhas antigas em texto puro são convertidas no primeiro login. Cadastro exige senha forte e não revela se o e-mail já existe.
+- **Limite de tentativas:** 5 falhas por e-mail em 15 min bloqueiam o login (e 20 por IP); cadastros e avaliações também têm limite por IP. E-mails ficam gravados só como hash em `login_tentativas`.
+- Sessão renovada (`session_regenerate_id`) no login e no cadastro; cookie `HttpOnly`, `SameSite=Lax` e `Secure` em https; expiração por inatividade de 2 h.
+
+**Requisições e entradas**
+- **CSRF** em todas as ações de escrita do painel e da loja, inclusive exclusões feitas por link (`csrf_helpers.php`); campo-isca e limite por IP no formulário de contato.
+- **Upload de imagens:** tipo conferido pelo conteúdo, extensão e nome escolhidos pelo servidor, limite de 5 MB e execução de PHP bloqueada na pasta `img/`.
+- Filtros vindos da URL são saneados contra XSS refletido; consultas SQL parametrizadas.
+
+**Infraestrutura**
+- Cabeçalhos `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` e HSTS (em https); Caddy oculta o cabeçalho `Server`.
+- Erros de banco vão para o log do servidor; o visitante vê só uma mensagem genérica.
 - Segredos fora do repositório; Apache bloqueia `.env`, `.sql`, `.log`, `.ajenc` e similares.
-- Permissões por nível (cliente, admin, superadmin) e dados de custo restritos ao superadmin.
-- Relatórios sensíveis podem ser exportados criptografados.
+- Permissões por nível (cliente, admin, superadmin) e dados de custo restritos ao superadmin; relatórios sensíveis podem ser exportados criptografados.
+
+**Antes de ir para produção:** preencher `MP_WEBHOOK_SECRET`, usar chaves reais só no servidor, ativar HTTPS, considerar `SCHEMA_AUTO=0`, testar o bloqueio após 5 senhas erradas e conferir os cabeçalhos com `curl -I`.
 
 ---
 
 ## Status
 
 Em desenvolvimento ativo, em ambiente de testes.
+
+**Próximos passos de segurança:** autenticação em dois fatores (TOTP) para o painel e Content-Security-Policy (primeiro em modo de observação).
 
 **Ainda não implementado:** compra de etiquetas e rastreio pelo Melhor Envio; envio de e-mail automático pelo servidor (SMTP); credenciais reais de produção dos gateways.

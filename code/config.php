@@ -25,6 +25,8 @@ if (isset($_SESSION['usuario_id'])) {
 }
 
 require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/csp_helpers.php';
+csp_enviar();   // Content-Security-Policy (modo observação por padrão; veja CSP_MODO)
 
 // Valores padrão = XAMPP local; em produção defina no .env (veja .env.example)
 $host = (string)env('DB_HOST', 'localhost');

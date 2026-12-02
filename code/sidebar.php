@@ -110,6 +110,9 @@ $pag_ativa = $pagina_atual ?? '';
             </div>
         </div>
         <a href="index.php" class="sb-item">🏪 Ver Loja</a>
+        <?php if (($_SESSION['usuario_nivel'] ?? '') === 'superadmin'): ?>
+        <a href="admin_csp.php" class="sb-item <?= $pag_ativa === 'csp' ? 'active' : '' ?>">🛡️ Política de segurança</a>
+        <?php endif; ?>
         <a href="seguranca_conta.php" class="sb-item">🔐 Segurança da conta</a>
         <a href="logout.php" class="sb-item" style="color: var(--danger, #ff4d4d);">🚪 Sair</a>
     </div>

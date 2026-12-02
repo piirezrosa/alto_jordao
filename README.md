@@ -69,7 +69,7 @@ Segredos **nunca** vão para o Git: ficam em `.env` (ignorado pelo `.gitignore` 
 | Mercado Pago | `MP_SANDBOX`, `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET` (assinatura do webhook) |
 | Melhor Envio | `MELHORENVIO_TOKEN`, `MELHORENVIO_SANDBOX`, `MELHORENVIO_EMAIL` |
 | Alertas | `ALERTAS_CHAVE` (opcional, para rodar a análise por URL) |
-| Segurança | `MFA_CHAVE` (cifra os segredos do 2FA; sem ela o 2FA fica desligado), `MFA_OBRIGATORIO` (padrão `admin,superadmin`), `WEBHOOK_EXIGIR_ASSINATURA` (padrão: exige quando `SITE_URL` é https), `SCHEMA_AUTO` (`0` desliga a criação/ajuste automático de tabelas), `SESSION_COOKIE_SECURE` (Docker de produção) |
+| Segurança | `CSP_MODO` (`report` observa, `enforce` bloqueia, `off`), `MFA_CHAVE` (cifra os segredos do 2FA; sem ela o 2FA fica desligado), `MFA_OBRIGATORIO` (padrão `admin,superadmin`), `WEBHOOK_EXIGIR_ASSINATURA` (padrão: exige quando `SITE_URL` é https), `SCHEMA_AUTO` (`0` desliga a criação/ajuste automático de tabelas), `SESSION_COOKIE_SECURE` (Docker de produção) |
 
 Sem as chaves de um gateway, o pedido é registrado mas **o pagamento real não é processado**. Use sempre chaves de **sandbox** nos testes.
 
@@ -149,6 +149,7 @@ Em **Admin → Exportar Relatórios** (`admin_exportar.php`): prévia na tela (a
 │   ├── relatorios_catalogo.php              # catálogo de relatórios
 │   ├── pagseguro.php, mercadopago.php, webhook_*.php
 │   ├── Permissoes.php, CriptografiaAES.php
+│   ├── csp_helpers.php, csp_report.php, admin_csp.php  # Content-Security-Policy (observação)
 │   ├── mfa_helpers.php, login_2fa.php       # 2FA (TOTP), segunda etapa do login
 │   ├── seguranca_conta.php, resetar_2fa.php # ativação do 2FA e reset por terminal
 │   ├── csrf_helpers.php                     # token CSRF (formulários, links e fetch)
@@ -203,6 +204,7 @@ gunzip -c banco.sql.gz | docker compose exec -T db sh -c 'mariadb -u"$MARIADB_US
 - Filtros vindos da URL são saneados contra XSS refletido; consultas SQL parametrizadas.
 
 **Infraestrutura**
+- **Content-Security-Policy em modo observação** (`csp_helpers.php`): o navegador não bloqueia nada, mas avisa `csp_report.php` do que seria bloqueado (domínios fora da lista, scripts inline). O superadmin vê o resultado em **Política de segurança** (`admin_csp.php`). Já valem `object-src 'none'`, `base-uri`, `frame-ancestors` e listas fechadas de domínios para fontes, imagens, conexões, frames e formulários. Próximas etapas: nonce nos scripts e remoção dos `onclick`; depois `CSP_MODO=enforce`.
 - Cabeçalhos `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` e HSTS (em https); Caddy oculta o cabeçalho `Server`.
 - Erros de banco vão para o log do servidor; o visitante vê só uma mensagem genérica.
 - Segredos fora do repositório; Apache bloqueia `.env`, `.sql`, `.log`, `.ajenc` e similares.
@@ -216,6 +218,6 @@ gunzip -c banco.sql.gz | docker compose exec -T db sh -c 'mariadb -u"$MARIADB_US
 
 Em desenvolvimento ativo, em ambiente de testes.
 
-**Próximos passos de segurança:** Content-Security-Policy (primeiro em modo de observação).
+**Próximos passos de segurança:** CSP — nonce nos scripts, trocar `onclick` por `addEventListener` e ativar o bloqueio.
 
 **Ainda não implementado:** compra de etiquetas e rastreio pelo Melhor Envio; envio de e-mail automático pelo servidor (SMTP); credenciais reais de produção dos gateways.

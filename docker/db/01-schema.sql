@@ -1083,3 +1083,19 @@ CREATE TABLE IF NOT EXISTS `usuario_mfa_recuperacao` (
   KEY `idx_usuario` (`usuario_id`),
   UNIQUE KEY `uq_codigo` (`usuario_id`,`codigo_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Relatórios de violação da Content-Security-Policy (modo observação)
+CREATE TABLE IF NOT EXISTS `csp_relatorios` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `hash` char(40) NOT NULL,
+  `diretiva` varchar(60) NOT NULL,
+  `bloqueado` varchar(255) NOT NULL,
+  `pagina` varchar(255) NOT NULL,
+  `arquivo` varchar(255) DEFAULT NULL,
+  `linha` int DEFAULT NULL,
+  `qtd` int NOT NULL DEFAULT 1,
+  `primeiro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `ultimo` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_hash` (`hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -7,17 +7,31 @@ if (!isset($_SESSION['usuario_nivel']) || !in_array($_SESSION['usuario_nivel'], 
     header("Location: login.php"); exit();
 }
 
-// ── ATUALIZAR STATUS ──────────────────────────
-if (isset($_GET['atualizar_id']) && isset($_GET['novo_status'])) {
-    $id     = (int)$_GET['atualizar_id'];
-    $status = strtolower(trim($_GET['novo_status']));
-
-    $stmt = $pdo->prepare("UPDATE pedidos SET status = ? WHERE id = ?");
-    if ($stmt->execute([$status, $id])) {
-        // Log da ação
-        $log = $pdo->prepare("INSERT INTO logs_sistema (usuario_id, acao, tabela, registro_id, detalhes, ip) VALUES (?,?,?,?,?,?)");
-        $log->execute([$_SESSION['usuario_id'] ?? null, 'pedido_status_atualizado', 'pedidos', $id, 'Status: '.$status, $_SERVER['REMOTE_ADDR']]);
-        header("Location: entregas.php?sucesso=1"); exit();
+// ── ATUALIZAR STATUS (POST + CSRF; antes era um link GET que qualquer página externa podia disparar) ──
+require_once 'csrf_helpers.php';
+require_once 'envio_helpers.php';
+envio_schema($pdo);
+$msg_envio = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_exigir();
+    $acao_e = (string)($_POST['acao'] ?? '');
+    if ($acao_e === 'status') {
+        $id     = (int)($_POST['id'] ?? 0);
+        $status = strtolower(trim((string)($_POST['novo_status'] ?? '')));
+        if ($id > 0 && in_array($status, ['em_separacao', 'enviado', 'entregue'], true)) {
+            $stmt = $pdo->prepare("UPDATE pedidos SET status = ?,
+                                   data_envio = CASE WHEN ? = 'enviado' THEN COALESCE(data_envio, NOW()) ELSE data_envio END,
+                                   data_entrega = CASE WHEN ? = 'entregue' THEN COALESCE(data_entrega, NOW()) ELSE data_entrega END
+                                   WHERE id = ? AND status <> 'cancelado'");
+            if ($stmt->execute([$status, $status, $status, $id])) {
+                $log = $pdo->prepare("INSERT INTO logs_sistema (usuario_id, acao, tabela, registro_id, detalhes, ip) VALUES (?,?,?,?,?,?)");
+                $log->execute([$_SESSION['usuario_id'] ?? null, 'pedido_status_atualizado', 'pedidos', $id, 'Status: '.$status, $_SERVER['REMOTE_ADDR']]);
+                header("Location: entregas.php?sucesso=1"); exit();
+            }
+        }
+    } elseif ($acao_e === 'sincronizar') {
+        $n = envio_sincronizar_todos($pdo);
+        header("Location: entregas.php?sync=" . (int)$n); exit();
     }
 }
 
@@ -179,6 +193,14 @@ $pagina_atual = 'logistica';
     <?php if(isset($_GET['sucesso'])): ?>
     <div class="msg-ok">✓ Status do pedido atualizado com sucesso!</div>
     <?php endif; ?>
+    <?php if(isset($_GET['sync'])): ?>
+    <div class="msg-ok">✓ Rastreio consultado no Melhor Envio: <?= (int)$_GET['sync'] ?> etiqueta(s) atualizada(s).</div>
+    <?php endif; ?>
+    <?php if (MelhorEnvio::configurado()): ?>
+    <form method="POST" style="margin:0 0 16px;display:flex;justify-content:flex-end"><?= csrf_campo() ?>
+        <input type="hidden" name="acao" value="sincronizar"><button type="submit" class="btn-admin-ghost">↻ Atualizar rastreios (Melhor Envio)</button>
+    </form>
+    <?php endif; ?>
 
     <!-- KPIs -->
     <div class="kpi-grid">
@@ -246,19 +268,20 @@ $pagina_atual = 'logistica';
                                 <span class="concluido-tag">✓ Concluído</span>
 
                             <?php else: ?>
-                                <?php if($st !== 'enviado'): ?>
-                                <a href="?atualizar_id=<?= $p['id'] ?>&novo_status=enviado&filtro=<?= $filtro ?>"
-                                   class="btn-ship"
-                                   onclick="return confirm('Despachar pedido #<?= str_pad($p['id'],4,'0',STR_PAD_LEFT) ?>?')">
-                                    🚀 Despachar
+                                <a href="envio_pedido.php?id=<?= (int)$p['id'] ?>" class="btn-ship" style="background:#fff;color:var(--black);border:1px solid var(--border)">
+                                    📦 <?= !empty($p['codigo_rastreio']) ? htmlspecialchars($p['codigo_rastreio']) : 'Etiqueta' ?>
                                 </a>
+                                <?php if($st !== 'enviado'): ?>
+                                <form method="POST" style="margin:0" onsubmit="return confirm('Despachar pedido #<?= str_pad($p['id'],4,'0',STR_PAD_LEFT) ?>?')"><?= csrf_campo() ?>
+                                    <input type="hidden" name="acao" value="status"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="novo_status" value="enviado">
+                                    <button type="submit" class="btn-ship">🚀 Despachar</button>
+                                </form>
                                 <?php endif; ?>
 
-                                <a href="?atualizar_id=<?= $p['id'] ?>&novo_status=entregue&filtro=<?= $filtro ?>"
-                                   class="btn-deliver"
-                                   onclick="return confirm('Confirmar entrega do pedido #<?= str_pad($p['id'],4,'0',STR_PAD_LEFT) ?>?')">
-                                    ✅ Entregue
-                                </a>
+                                <form method="POST" style="margin:0" onsubmit="return confirm('Confirmar entrega do pedido #<?= str_pad($p['id'],4,'0',STR_PAD_LEFT) ?>?')"><?= csrf_campo() ?>
+                                    <input type="hidden" name="acao" value="status"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="novo_status" value="entregue">
+                                    <button type="submit" class="btn-deliver">✅ Entregue</button>
+                                </form>
                             <?php endif; ?>
                         </div>
                     </td>

@@ -54,14 +54,14 @@ $h = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         </div>
         <?php if ($linhas): ?>
         <form method="POST" onsubmit="return confirm('Apagar todos os relatórios?')"><?= csrf_campo() ?>
-            <input type="hidden" name="acao" value="limpar"><button class="btn-admin" type="submit">Limpar relatórios</button>
+            <input type="hidden" name="acao" value="limpar"><button class="btn-admin-ghost" type="submit">Limpar relatórios</button>
         </form>
         <?php endif; ?>
     </div>
 
-    <?php if (($_GET['msg'] ?? '') === 'limpo'): ?><div class="alert success">Relatórios apagados.</div><?php endif; ?>
+    <?php if (($_GET['msg'] ?? '') === 'limpo'): ?><div style="background:rgba(46,125,50,.1);color:var(--success);border-radius:14px;padding:12px 16px;font-size:13px;margin-bottom:16px">Relatórios apagados.</div><?php endif; ?>
 
-    <div class="card">
+    <div class="admin-card">
         <div class="card-header"><span class="card-title">Resumo</span></div>
         <?php if (!$resumo): ?>
             <p style="padding:18px">Nenhum relatório ainda. Navegue pela loja, pelo checkout e pelo painel; o que a política bloquearia aparece aqui.</p>
@@ -71,7 +71,7 @@ $h = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     </div>
 
     <?php if ($linhas): ?>
-    <div class="card" style="margin-top:20px">
+    <div class="admin-card" style="margin-top:20px">
         <div class="card-header"><span class="card-title">Ocorrências (as 300 mais recentes)</span></div>
         <table class="data-table">
             <thead><tr><th>Regra</th><th>Bloqueado</th><th>Página</th><th>Origem</th><th>Vezes</th><th>Última</th></tr></thead>

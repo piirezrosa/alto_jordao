@@ -30,7 +30,7 @@ function csp_politica(?string $nonce = null): string
         "img-src 'self' data: blob: $mp $ps",
         "connect-src 'self' https://viacep.com.br $mp $ps",
         "frame-src 'self' $mp $ps $card",
-        "form-action 'self' $mp $ps $card",
+        "form-action 'self' $mp $ps $card https://*.melhorenvio.com.br",
         "object-src 'none'",
         "base-uri 'self'",
         "frame-ancestors 'self'",

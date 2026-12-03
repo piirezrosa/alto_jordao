@@ -623,6 +623,29 @@ $pagina_atual = 'configuracoes';
                         </div>
                     </div>
 
+                    <div class="config-section-title">Remetente (dados que vão na etiqueta do Melhor Envio)</div>
+                    <p style="font-size:12px;color:#888;margin:0 0 12px;">Usados só na compra da etiqueta. O CEP é o "CEP de Origem" acima.</p>
+                    <div class="field-group triple">
+                        <div class="input-group"><label>Nome / Razão social</label><input type="text" name="rem_nome" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_nome')) ?>"></div>
+                        <div class="input-group"><label>CPF ou CNPJ</label><input type="text" name="rem_documento" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_documento')) ?>"></div>
+                        <div class="input-group"><label>Inscrição estadual (CNPJ; vazio = isento)</label><input type="text" name="rem_ie" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_ie')) ?>"></div>
+                    </div>
+                    <div class="field-group triple">
+                        <div class="input-group"><label>Telefone</label><input type="text" name="rem_telefone" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_telefone')) ?>" placeholder="(00) 00000-0000"></div>
+                        <div class="input-group"><label>E-mail</label><input type="text" name="rem_email" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_email')) ?>"></div>
+                        <div class="input-group"><label>Rua</label><input type="text" name="rem_rua" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_rua')) ?>"></div>
+                    </div>
+                    <div class="field-group triple">
+                        <div class="input-group"><label>Número</label><input type="text" name="rem_numero" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_numero')) ?>"></div>
+                        <div class="input-group"><label>Complemento</label><input type="text" name="rem_complemento" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_complemento')) ?>"></div>
+                        <div class="input-group"><label>Bairro</label><input type="text" name="rem_bairro" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_bairro')) ?>"></div>
+                    </div>
+                    <div class="field-group triple">
+                        <div class="input-group"><label>Cidade</label><input type="text" name="rem_cidade" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_cidade')) ?>"></div>
+                        <div class="input-group"><label>UF</label><input type="text" name="rem_uf" maxlength="2" value="<?= htmlspecialchars(cfg($pdo,'frete_rem_uf')) ?>"></div>
+                        <div class="input-group"></div>
+                    </div>
+
                     <div class="config-section-title">Formas de entrega oferecidas no checkout</div>
                     <?php
                         $uf_origem_cfg = frete_uf_do_cep((string)cfg($pdo,'frete_cep_origem',''));

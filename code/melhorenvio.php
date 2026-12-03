@@ -7,7 +7,8 @@
  *   MELHORENVIO_SANDBOX  true = https://sandbox.melhorenvio.com.br | false = https://melhorenvio.com.br
  *   MELHORENVIO_EMAIL    e-mail técnico de contato (o Melhor Envio exige no User-Agent)
  *
- * Só COTA o frete. Compra de etiqueta/rastreio não está implementada.
+ * Cota o frete e, no fluxo da etiqueta (envio_helpers.php), faz: carrinho → compra (saldo da carteira) → geração →
+ * impressão → rastreio → cancelamento.
  */
 require_once __DIR__ . '/env.php';
 
@@ -79,6 +80,64 @@ class MelhorEnvio
         if ($resp === false) return $falha('Sem resposta do Melhor Envio: ' . $cerr);
         return self::interpretar($http, (string)$resp);
     }
+
+    // ── Etiquetas ────────────────────────────────────────────────────────────────
+
+    /**
+     * Chamada genérica à API v2.
+     * @return array{http:int, dados:mixed, erro:string}  erro vazio = HTTP 2xx. Nunca lança exceção.
+     */
+    public static function requisitar(string $metodo, string $caminho, ?array $corpo = null): array
+    {
+        if (!self::configurado()) return ['http' => 0, 'dados' => null, 'erro' => 'Token do Melhor Envio não configurado (.env).'];
+        $contato = (string)env('MELHORENVIO_EMAIL', '');
+        $ch = curl_init(self::baseUrl() . '/api/v2/me/' . ltrim($caminho, '/'));
+        $opts = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST  => $metodo,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 25,
+            CURLOPT_HTTPHEADER     => [
+                'Accept: application/json',
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . env('MELHORENVIO_TOKEN'),
+                'User-Agent: AltoJordao' . ($contato !== '' ? " ($contato)" : ''),
+            ],
+        ];
+        if ($corpo !== null) $opts[CURLOPT_POSTFIELDS] = json_encode($corpo, JSON_UNESCAPED_UNICODE);
+        curl_setopt_array($ch, $opts);
+        $resp = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $cerr = curl_error($ch);
+        curl_close($ch);
+        if ($resp === false) return ['http' => 0, 'dados' => null, 'erro' => 'Sem resposta do Melhor Envio: ' . $cerr];
+        return self::interpretar_generico($http, (string)$resp);
+    }
+
+    /** Separado de requisitar() para ser testável sem rede. */
+    public static function interpretar_generico(int $http, string $resp): array
+    {
+        $d = json_decode($resp, true);
+        if ($http >= 200 && $http < 300) return ['http' => $http, 'dados' => $d, 'erro' => ''];
+        if ($http === 401 || $http === 403) return ['http' => $http, 'dados' => $d, 'erro' => "Melhor Envio recusou o token (HTTP $http). Confira o token e se ele tem as permissões de carrinho, compra e geração de etiquetas."];
+        $msg = '';
+        if (is_array($d)) {
+            $msg = (string)($d['message'] ?? $d['error'] ?? '');
+            if (!empty($d['errors']) && is_array($d['errors'])) {
+                $det = [];
+                array_walk_recursive($d['errors'], function ($v) use (&$det) { if (is_string($v)) $det[] = $v; });
+                if ($det) $msg = trim($msg . ' ' . implode(' | ', array_slice($det, 0, 4)));
+            }
+        }
+        return ['http' => $http, 'dados' => $d, 'erro' => "Melhor Envio HTTP $http" . ($msg !== '' ? ": $msg" : '')];
+    }
+
+    public static function adicionarAoCarrinho(array $payload): array { return self::requisitar('POST', 'cart', $payload); }
+    public static function comprar(string $id): array                  { return self::requisitar('POST', 'shipment/checkout', ['orders' => [$id]]); }
+    public static function gerar(string $id): array                    { return self::requisitar('POST', 'shipment/generate', ['orders' => [$id]]); }
+    public static function imprimir(string $id, bool $publico = false): array { return self::requisitar('POST', 'shipment/print', ['mode' => $publico ? 'public' : 'private', 'orders' => [$id]]); }
+    public static function rastrear(array $ids): array                 { return self::requisitar('POST', 'shipment/tracking', ['orders' => array_values($ids)]); }
+    public static function cancelar(string $id, string $motivo): array { return self::requisitar('POST', 'shipment/cancel', ['order' => ['id' => $id, 'reason_id' => '2', 'description' => $motivo]]); }
 
     /** Converte a resposta da API (separado para ser testável sem rede). */
     public static function interpretar(int $http, string $resp): array

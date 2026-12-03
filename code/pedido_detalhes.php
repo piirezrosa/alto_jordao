@@ -1,6 +1,7 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 require_once 'config.php';
+require_once 'envio_helpers.php';
 
 if (!isset($_SESSION['usuario_id'])) {
     header("Location: login.php"); exit;
@@ -62,6 +63,9 @@ $forma  = $formas[$pedido['forma_pagamento']] ?? $pedido['forma_pagamento'];
             <div><span>Data</span><p><?= e(date('d/m/Y H:i', strtotime($pedido['data_pedido']))) ?></p></div>
             <div><span>Status</span><p><?= formatarStatusPedido($pedido['status']) ?></p></div>
             <div><span>Pagamento</span><p><?= e($forma) ?></p></div>
+            <?php if (!empty($pedido['codigo_rastreio'])): $lk_rast = envio_link_rastreio($pedido['codigo_rastreio']); ?>
+            <div><span>Rastreio<?= !empty($pedido['transportadora']) ? ' · ' . e($pedido['transportadora']) : '' ?></span><p><?= $lk_rast ? '<a href="' . e($lk_rast) . '" target="_blank" rel="noopener">' . e($pedido['codigo_rastreio']) . '</a>' : e($pedido['codigo_rastreio']) ?></p></div>
+            <?php endif; ?>
             <?php if (!empty($pedido['data_pagamento'])): ?>
             <div><span>Pago em</span><p><?= e(date('d/m/Y H:i', strtotime($pedido['data_pagamento']))) ?></p></div>
             <?php endif; ?>

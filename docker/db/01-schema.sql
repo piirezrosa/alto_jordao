@@ -1099,3 +1099,24 @@ CREATE TABLE IF NOT EXISTS `csp_relatorios` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_hash` (`hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Etiquetas de envio do Melhor Envio (uma por pedido; cada passo da compra fica gravado)
+CREATE TABLE IF NOT EXISTS `pedido_envios` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `pedido_id` int NOT NULL,
+  `estado` varchar(12) NOT NULL DEFAULT 'iniciando',
+  `me_order_id` varchar(64) DEFAULT NULL,
+  `protocolo` varchar(40) DEFAULT NULL,
+  `servico_id` int DEFAULT NULL,
+  `transportadora` varchar(80) DEFAULT NULL,
+  `me_status` varchar(20) DEFAULT NULL,
+  `codigo_rastreio` varchar(60) DEFAULT NULL,
+  `valor_etiqueta` decimal(10,2) DEFAULT NULL,
+  `nf_chave` varchar(44) DEFAULT NULL,
+  `ultimo_erro` varchar(255) DEFAULT NULL,
+  `criado_em` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `atualizado_em` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pedido` (`pedido_id`),
+  KEY `idx_estado` (`estado`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
